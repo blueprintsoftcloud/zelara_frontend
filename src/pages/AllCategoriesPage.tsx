@@ -120,15 +120,15 @@ const AllCategoriesPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-white font-sans flex flex-col justify-between pt-24 sm:pt-28 md:pt-32">
+    <div className="min-h-screen bg-white font-sans flex flex-col justify-between">
       <PageSeo
         title="All Categories | Mandaram Drapes"
         description="Browse all collections and categories of fine apparel and drapes."
       />
 
-      <main className="flex-1 w-full px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-8 sm:py-12">
+      <main className="flex-1 w-full px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 pt-3 pb-12 sm:pt-4 sm:pb-16 mt-[var(--app-header-h,4.5rem)]">
         {/* Breadcrumb Navigation */}
-        <nav className="flex items-center gap-1.5 text-xs text-gray-400 mt-2 sm:mt-4 mb-6 uppercase tracking-wider">
+        <nav className="flex items-center gap-1.5 text-xs text-gray-400 mb-4 uppercase tracking-wider">
           <Link to="/" className="hover:text-black transition-colors">
             Home
           </Link>
@@ -137,7 +137,7 @@ const AllCategoriesPage: React.FC = () => {
         </nav>
 
         {/* Page Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 mb-8 border-b border-gray-200">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 mb-6 sm:mb-8 border-b border-gray-200">
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-light tracking-tight text-gray-950 font-sans uppercase">
@@ -293,42 +293,20 @@ const AllCategoriesPage: React.FC = () => {
                     </div>
                   </Link>
 
-                  {/* Subcategories Tags (Only rendered in default square card mode) */}
+                  {/* Subcategories Footer (Uniform single-line preview with chevron) */}
                   {!isCircle && (
-                    subcategories.length > 0 ? (
-                      <div className="mt-2.5 pt-2.5 border-t border-gray-100 flex flex-wrap gap-1.5">
-                        {subcategories.slice(0, 4).map((sub) => {
-                          const subId = String(sub._id ?? sub.id);
-                          return (
-                            <Link
-                              key={subId}
-                              to={`/categories/${subId}`}
-                              className="text-[11px] font-medium text-gray-600 bg-gray-50 hover:bg-black hover:text-white px-2 py-0.5 rounded-md transition-colors truncate max-w-[140px]"
-                            >
-                              {sub.name}
-                            </Link>
-                          );
-                        })}
-                        {subcategories.length > 4 && (
-                          <Link
-                            to={`/categories/${categoryId}`}
-                            className="text-[11px] font-bold text-[#7c3aed] hover:underline px-1 py-0.5 flex items-center"
-                          >
-                            +{subcategories.length - 4} more
-                          </Link>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="mt-2.5 pt-2.5 border-t border-gray-100">
-                        <Link
-                          to={`/categories/${categoryId}`}
-                          className="text-[11px] font-medium text-gray-400 hover:text-black flex items-center gap-1 transition-colors"
-                        >
-                          <span>Explore collection</span>
-                          <ChevronRight className="w-3 h-3" />
-                        </Link>
-                      </div>
-                    )
+                    <Link
+                      to={`/categories/${categoryId}`}
+                      className="mt-2.5 pt-2.5 border-t border-gray-100 flex items-center justify-between text-xs w-full text-gray-500 hover:text-black transition-colors"
+                      title={subcategories.length > 0 ? subcategories.map((s) => s.name).join(", ") : undefined}
+                    >
+                      <span className="text-[11px] text-gray-500 group-hover:text-gray-800 transition-colors truncate max-w-[85%]">
+                        {subcategories.length > 0
+                          ? subcategories.map((s) => s.name).join(", ")
+                          : "Explore collection"}
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-black group-hover:translate-x-0.5 transition-all shrink-0 ml-1" />
+                    </Link>
                   )}
                 </div>
               );

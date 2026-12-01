@@ -18,6 +18,7 @@ import PageSeo from "../components/seo/PageSeo";
 import { BreadcrumbJsonLd } from "../components/seo/JsonLd";
 import api from "../utils/api";
 import { normalizeProduct, calculateDiscountedPrice } from "../utils/product";
+import { resolveAssetUrl } from "../utils/category";
 import { useWishlist } from "../context/WishlistContext";
 import { useAuth } from "../context/AuthContext";
 import { type FilterAttribute } from "../components/AttributeFilterPanel";
@@ -233,6 +234,11 @@ const CategoryProductsPage = () => {
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
 
+  // Subcategories showcase state
+  const [rootCategory, setRootCategory] = useState<{ id: string; name: string } | null>(null);
+  const [subcategories, setSubcategories] = useState<{ id: string; name: string; image?: string }[]>([]);
+  const [currentCategoryId, setCurrentCategoryId] = useState<string>("");
+
   // Dynamic attribute filters
   const [activeAttrValueIds, setActiveAttrValueIds] = useState<string[]>([]);
   const attrIdsKey = activeAttrValueIds.slice().sort().join(",");
@@ -304,8 +310,11 @@ const CategoryProductsPage = () => {
         if (activeFilters.discount) {
           params.onSale = "true";
         }
-        if (activeAttrValueIds.length > 0) {
-          params.attributeValueIds = activeAttrValueIds.join(",");
+        const validAttrValueIds = activeAttrValueIds.filter(
+          (id) => Boolean(id) && id !== "undefined"
+        );
+        if (validAttrValueIds.length > 0) {
+          params.attributeValueIds = validAttrValueIds.join(",");
         }
         if (appliedPriceRange && priceBounds) {
           const [lo, hi] = appliedPriceRange;
@@ -386,7 +395,9 @@ const CategoryProductsPage = () => {
           if (!matched) return;
 
           const matchedId = String(matched.id ?? matched._id);
+          setCurrentCategoryId(matchedId);
 
+          // Climb up hierarchy to find root ancestor
           let rootNode = normalized.find((c) => c.id === matchedId) ?? null;
           while (rootNode?.parentId) {
             const parent = normalized.find((c) => c.id === rootNode!.parentId);
@@ -397,8 +408,44 @@ const CategoryProductsPage = () => {
           if (rootNode?.name && isNaN(Number(rootNode.name.trim()))) {
             setCategoryName(rootNode.name);
           }
+
+          // Direct children if viewing parent, or sibling children if viewing child
+          const directChildren = rawList.filter(
+            (c: any) => String(c.parentId) === matchedId
+          );
+          const siblingChildren = matched.parentId
+            ? rawList.filter(
+                (c: any) => String(c.parentId) === String(matched.parentId)
+              )
+            : [];
+          const childCategories =
+            directChildren.length > 0 ? directChildren : siblingChildren;
+
+          let displayParentId = matchedId;
+          if (directChildren.length === 0 && matched.parentId) {
+            displayParentId = String(matched.parentId);
+          }
+          const parentNode =
+            normalized.find((c) => c.id === displayParentId) || rootNode;
+
+          if (childCategories.length > 0 && parentNode) {
+            setRootCategory({ id: parentNode.id, name: parentNode.name });
+            setSubcategories(
+              childCategories.map((c: any) => ({
+                id: String(c.id ?? c._id),
+                name: c.name,
+                image: c.image,
+              }))
+            );
+          } else {
+            setRootCategory(null);
+            setSubcategories([]);
+          }
         })
-        .catch(() => {});
+        .catch(() => {
+          setRootCategory(null);
+          setSubcategories([]);
+        });
     }
   }, [slug]);
 
@@ -497,6 +544,57 @@ const CategoryProductsPage = () => {
                 ? categoryName
                 : "New Arrivals"}
             </h1>
+          </div>
+        )}
+
+        {/* --- SUBCATEGORY PILLS (Horizontal Scrollable Showcase) --- */}
+        {!isCategoryEmpty && subcategories.length > 0 && (
+          <div className="mb-5 -mt-1 flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+            {/* All Pill */}
+            <button
+              type="button"
+              onClick={() => {
+                if (rootCategory) navigate(`/categories/${rootCategory.id}`);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-200 shrink-0 cursor-pointer ${
+                currentCategoryId === rootCategory?.id
+                  ? "bg-gray-900 text-white shadow-xs"
+                  : "bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200/80"
+              }`}
+            >
+              All
+            </button>
+
+            {/* Subcategory Pills */}
+            {subcategories.map((sub) => {
+              const isSelected = currentCategoryId === sub.id;
+              const imgUrl = sub.image ? resolveAssetUrl(sub.image) : undefined;
+
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => navigate(`/categories/${sub.id}`)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-200 shrink-0 cursor-pointer ${
+                    isSelected
+                      ? "bg-gray-900 text-white shadow-xs"
+                      : "bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200/80"
+                  }`}
+                >
+                  {imgUrl && (
+                    <img
+                      src={imgUrl}
+                      alt={sub.name}
+                      className="w-4 h-4 rounded-full object-cover shrink-0"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = "none";
+                      }}
+                    />
+                  )}
+                  <span>{sub.name}</span>
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -618,9 +716,11 @@ const CategoryProductsPage = () => {
               {categoryAttributes.map((attr) => (
                 <Popover key={attr.name} className="relative">
                   {({ open }) => {
+                    // Calculate how many values under this attribute are currently checked
                     const selectedCount = attr.values.filter((v) =>
-                      activeAttrValueIds.includes(String(v.id))
+                      v.ids?.some((id) => activeAttrValueIds.includes(String(id)))
                     ).length;
+
                     return (
                       <>
                         <Popover.Button className="inline-flex items-center gap-1 text-xs sm:text-[13px] text-gray-800 hover:text-black font-normal focus:outline-none cursor-pointer transition-colors py-1.5 px-0.5 sm:px-0 sm:py-1">
@@ -636,13 +736,18 @@ const CategoryProductsPage = () => {
                             }`}
                           />
                         </Popover.Button>
+
                         <AutoAlignPopoverPanel className="right-0 sm:right-auto sm:left-0 mt-2 w-52 sm:w-56 max-h-72 overflow-y-auto bg-white rounded-xl shadow-xl border border-gray-200 p-3 ring-1 ring-black/5 animate-in fade-in zoom-in-95 duration-150">
                           <div className="space-y-2">
                             {attr.values.map((val) => {
-                              const isChecked = activeAttrValueIds.includes(String(val.id));
+                              const valIds = (val.ids || []).map(String);
+                              const isChecked = valIds.some((id) =>
+                                activeAttrValueIds.includes(id)
+                              );
+
                               return (
                                 <label
-                                  key={val.id}
+                                  key={val.value}
                                   className="flex items-center gap-2.5 text-xs text-gray-800 cursor-pointer select-none py-1 px-1 rounded-md hover:bg-gray-50"
                                 >
                                   <input
@@ -651,8 +756,8 @@ const CategoryProductsPage = () => {
                                     onChange={() => {
                                       setActiveAttrValueIds((prev) =>
                                         isChecked
-                                          ? prev.filter((id) => id !== String(val.id))
-                                          : [...prev, String(val.id)]
+                                          ? prev.filter((id) => !valIds.includes(id))
+                                          : Array.from(new Set([...prev, ...valIds]))
                                       );
                                     }}
                                     className="w-3.5 h-3.5 text-black accent-black rounded-[2px] cursor-pointer"
@@ -757,28 +862,33 @@ const CategoryProductsPage = () => {
             {activeAttrValueIds.length > 0 &&
               categoryAttributes.flatMap((a) =>
                 a.values
-                  .filter((v) => activeAttrValueIds.includes(String(v.id)))
-                  .map((v) => (
-                    <span
-                      key={v.id}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 border border-stone-200 px-3 py-1 text-xs text-gray-800"
-                    >
-                      <span>
-                        {a.name}: {v.value}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setActiveAttrValueIds((prev) =>
-                            prev.filter((id) => id !== String(v.id))
-                          )
-                        }
-                        className="hover:text-black cursor-pointer"
+                  .filter((v) =>
+                    v.ids?.some((id) => activeAttrValueIds.includes(String(id)))
+                  )
+                  .map((v) => {
+                    const vIds = (v.ids || []).map(String);
+                    return (
+                      <span
+                        key={`${a.name}-${v.value}`}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 border border-stone-200 px-3 py-1 text-xs text-gray-800"
                       >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  ))
+                        <span>
+                          {a.name}: {v.value}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveAttrValueIds((prev) =>
+                              prev.filter((id) => !vIds.includes(id))
+                            )
+                          }
+                          className="hover:text-black cursor-pointer"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    );
+                  })
               )}
 
             <button
